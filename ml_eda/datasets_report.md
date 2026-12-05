@@ -40,6 +40,8 @@ ml_eda/data/Sentiment140.csv
 
 **Источники датасета:**
 
+- [исходный архив Stanford](https://cs.stanford.edu/people/alecmgo/trainingandtestdata.zip);
+- [открытая резервная копия на GitHub](https://github.com/AndreasKarasenko/sentiment140);
 - [Sentiment140 на Kaggle](https://www.kaggle.com/datasets/kazanova/sentiment140);
 - [карточка Sentiment140 на Hugging Face](https://huggingface.co/datasets/stanfordnlp/sentiment140);
 - [описание в TensorFlow Datasets](https://www.tensorflow.org/datasets/catalog/sentiment140).
@@ -52,11 +54,11 @@ Sentiment140 содержит англоязычные сообщения из T
 
 В начале ноутбука добавлена отдельная неисполненная ячейка, которая при необходимости:
 
-- устанавливает библиотеку `kaggle`;
-- скачивает Sentiment140 с Kaggle;
+- скачивает открытый архив Sentiment140 с сайта Stanford без регистрации;
+- использует резервную копию на GitHub, если основной адрес недоступен;
 - создаёт каталог `./data`;
-- распаковывает исходный файл;
-- переименовывает его в `./data/Sentiment140.csv`;
+- извлекает обучающий CSV из архива;
+- сохраняет его как `./data/Sentiment140.csv`;
 - не перезаписывает датасет, если файл уже существует.
 
 Загрузка данных для анализа выполняется командой:
