@@ -9,4 +9,4 @@
 
 Ноутбук использует исходный датасет `../ml_eda/data/Sentiment140.csv` и не создаёт его копию.
 
-Итоговый результат TF-IDF + Logistic Regression: **Test Accuracy 82,04%**, Macro F1 — **0,82**.
+Итоговый результат взвешенного ансамбля Word TF-IDF + Logistic Regression и Char TF-IDF + SGDClassifier: **Test Accuracy 82,12%**, Macro F1 — **0,82**. Веса `0,85 / 0,15` подобраны на validation.
