@@ -1,0 +1,12 @@
+# Telegram Sentiment Classification
+
+Материалы задания 3 по классификации тональности текстовых расшифровок голосовых сообщений Telegram.
+
+- [`telegram_sentiment_classification.ipynb`](./telegram_sentiment_classification.ipynb) — выполненный эксперимент;
+- [`report.md`](./report.md) — короткий отчёт для публикации и отправки в ЛМС;
+- `data/` — место для дополнительной выборки транскрипций;
+- `models/` — место для сохранённой модели при необходимости.
+
+Ноутбук использует исходный датасет `../ml_eda/data/Sentiment140.csv` и не создаёт его копию.
+
+Итоговый результат TF-IDF + Logistic Regression: **Test Accuracy 82,04%**, Macro F1 — **0,82**.
