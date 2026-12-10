@@ -7,19 +7,12 @@ __pycache__/
 venv/
 .venv/
 
-# Backend data
-/backend/train_model/data/*
-!/backend/train_model/data/.gitkeep
+# Models produced by the training notebook
+/backend/model_artifacts/*
+!/backend/model_artifacts/.gitkeep
 
-# Backend model files
-/backend/train_model/models/*
-!/backend/train_model/models/.gitkeep
-
-# Local DB files
-/backend/db_store/*.sqlite
-/backend/db_store/*.sqlite3
-/backend/db_store/*.db
-!/backend/db_store/.gitkeep
+# Local training dataset for the sentiment notebooks
+/sentiment_classification/data/Sentiment140.csv
 
 # Environment variables
 .env

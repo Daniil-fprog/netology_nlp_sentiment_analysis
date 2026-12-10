@@ -1,30 +1,31 @@
-# Voice Sentiment
+# Telegram Voice Sentiment Bot
 
-Учебный веб-сервис принимает голосовые файлы, расшифровывает речь и классифицирует тональность как `positive` или `negative`.
+FastAPI-бэкенд принимает голосовые сообщения из Telegram, расшифровывает речь и классифицирует тональность как `positive` или `negative`.
 
 ## Как работает
 
-1. При открытии страницы frontend создаёт случайную UUID-сессию.
-2. Аудио (`ogg/opus`, `mp3`, `wav`, `m4a`, `webm`, `mp4`) передаётся в FastAPI.
-3. `faster-whisper` преобразует речь в текст. Аудиофайл затем удаляется.
-4. Русский текст переводится в английский, так как приложенная TF-IDF + Logistic Regression модель обучена на Sentiment140.
-5. В базу записываются расшифровка, метка, скор и уверенность.
-6. Все операции с записями требуют `X-Session-ID`. Другая сессия не может получить чужую запись.
-7. При закрытии страницы `sendBeacon` закрывает сессию, а все её записи получают `is_deleted = true`.
+1. Бот получает `voice` или аудиофайл через long polling либо webhook.
+2. По `file_id` сервер вызывает Telegram `getFile` и скачивает OGG/Opus или другой поддерживаемый аудиофайл во временный каталог.
+3. `faster-whisper` преобразует речь в текст; временный файл удаляется в `finally`.
+4. Русский текст переводится в английский, поскольку Sentiment140 — англоязычный корпус.
+5. Классификатор загружает победителя первого ноутбука из `backend/model_artifacts/manifest.json`. Поддерживаются classic, BiLSTM и transformer. Legacy fallback отсутствует.
+6. Пользователь получает расшифровку, пояснение класса и уверенность модели.
 
 ## Запуск в Docker
 
-Из папки `app`:
+Сначала полностью выполните `sentiment_classification/01_train_compare_models.ipynb`. Ноутбук создаст `backend/model_artifacts/manifest.json` и сохранит выбранную модель. Без этих файлов backend намеренно не запускается.
+
+Затем из папки `app`:
 
 ```bash
+export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
 docker compose up --build
 ```
 
-Интерфейс: <http://localhost:8080>  
 Swagger: <http://localhost:8000/docs>  
 Healthcheck: <http://localhost:8000/api/health>
 
-При первой обработке backend скачает Whisper `small` и переводчик `Helsinki-NLP/opus-mt-ru-en`. Модели кэшируются в Docker volume.
+По умолчанию бот работает через long polling, поэтому публичный домен не нужен. При первой обработке backend скачает Whisper `small` и переводчик `Helsinki-NLP/opus-mt-ru-en`. Модели кэшируются в Docker volume.
 
 ## Локальный запуск backend
 
@@ -33,29 +34,36 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements.txt
+export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
 uvicorn app.main:app --reload
 ```
 
-## API
+## Режим webhook
 
-| Метод | URL | Назначение |
-|---|---|---|
-| `POST` | `/api/sessions` | Создать сессию |
-| `POST` | `/api/records` | Загрузить `multipart/form-data` поле `audio` |
-| `GET` | `/api/records` | Записи текущей сессии |
-| `GET` | `/api/records/{id}` | Одна запись текущей сессии |
-| `POST` | `/api/sessions/{id}/close` | Soft delete всех записей и закрытие сессии |
+Webhook и long polling взаимоисключающие. Для webhook сервер должен иметь публичный HTTPS-адрес:
+
+```bash
+export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
+export TELEGRAM_MODE=webhook
+export TELEGRAM_WEBHOOK_URL="https://example.org"
+export TELEGRAM_WEBHOOK_SECRET="случайная_строка_A-Za-z0-9_-"
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+При старте backend регистрирует `https://example.org/api/telegram/webhook` через `setWebhook`. Заголовок `X-Telegram-Bot-Api-Secret-Token` проверяется через constant-time comparison.
 
 ## Переменные окружения
 
-- `DATABASE_URL` — SQLite по умолчанию;
 - `WHISPER_MODEL_SIZE=small`;
-- `WHISPER_LANGUAGE=ru`;
+- `WHISPER_LANGUAGE` — код языка или пустая строка для автоопределения;
 - `WHISPER_DEVICE=cpu`;
 - `WHISPER_COMPUTE_TYPE=int8`;
-- `MAX_AUDIO_SIZE_MB=25`;
-- `SENTIMENT_MODEL_PATH` — путь к `.joblib`;
-- `CORS_ALLOWED_ORIGINS` — список origin через запятую.
+- `SENTIMENT_ARTIFACT_DIR` — каталог с `manifest.json` и моделями первого ноутбука;
+- `TELEGRAM_BOT_TOKEN` — токен от BotFather;
+- `TELEGRAM_MODE` — `polling` (по умолчанию) или `webhook`;
+- `TELEGRAM_WEBHOOK_URL` — публичный HTTPS origin без пути;
+- `TELEGRAM_WEBHOOK_SECRET` — секрет проверки webhook;
+- `TELEGRAM_MAX_AUDIO_SIZE_MB` — максимум 20 МБ из-за ограничения Bot API `getFile`.
 
 ## Тесты
 
@@ -64,4 +72,4 @@ cd backend
 PYTHONPATH=. pytest -q
 ```
 
-Интеграционные тесты проверяют создание сессий, изоляцию данных, soft delete и валидацию файлов.
+Тесты проверяют контракт модельных артефактов и Telegram-сценарии: `/start`, голосовое сообщение и ограничение размера.

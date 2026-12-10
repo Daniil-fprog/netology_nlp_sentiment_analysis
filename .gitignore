@@ -1,2 +1,6 @@
+# ML + EDA
 /ml_eda/data/
 /ml_eda/kaggle.json
+
+# Sentiment classification
+/telegram_sentiment_classification/data/Sentiment140.csv

@@ -13,10 +13,6 @@ venv/
 .venv/
 env/
 
-db_store/*.db
-db_store/*.sqlite
-db_store/*.sqlite3
-
 tests/
 
 *.zip
@@ -28,7 +24,6 @@ tests/
 *.pkl
 *.joblib
 
-train_model/*
-!train_model/models/
-train_model/models/*
-!train_model/models/sentiment_model.joblib
+# Notebook-generated model artifacts are required by the running backend.
+!model_artifacts/
+!model_artifacts/**

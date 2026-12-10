@@ -5,38 +5,38 @@ from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    f"sqlite:///{BASE_DIR / 'db_store' / 'sentiment.db'}",
-)
-SENTIMENT_MODEL_PATH = Path(
+
+# ML MODEL
+SENTIMENT_ARTIFACT_DIR = Path(
     os.getenv(
-        "SENTIMENT_MODEL_PATH",
-        str(BASE_DIR / "train_model" / "models" / "sentiment_model.joblib"),
+        "SENTIMENT_ARTIFACT_DIR",
+        str(BASE_DIR / "model_artifacts"),
     )
 )
 
+# WHISPER
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8")
-WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "ru") or None
-MAX_AUDIO_SIZE_MB = int(os.getenv("MAX_AUDIO_SIZE_MB", "25"))
+WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "").strip() or None
+
 TRANSLATION_MODEL_NAME = os.getenv(
     "TRANSLATION_MODEL_NAME", "Helsinki-NLP/opus-mt-ru-en"
 )
 
-DEFAULT_CORS_ALLOWED_ORIGINS = [
-    "http://localhost",
-    "http://localhost:8080",
-    "http://127.0.0.1",
-    "http://127.0.0.1:8080",
-]
+# TELEGRAM
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_MODE = os.getenv("TELEGRAM_MODE", "polling").strip().lower()
+TELEGRAM_WEBHOOK_URL = os.getenv("TELEGRAM_WEBHOOK_URL", "").strip().rstrip("/")
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+TELEGRAM_API_BASE_URL = (
+    os.getenv("TELEGRAM_API_BASE_URL", "https://api.telegram.org").strip().rstrip("/")
+)
+TELEGRAM_POLL_TIMEOUT = int(os.getenv("TELEGRAM_POLL_TIMEOUT", "30"))
 
-CORS_ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv(
-        "CORS_ALLOWED_ORIGINS",
-        ",".join(DEFAULT_CORS_ALLOWED_ORIGINS),
-    ).split(",")
-    if origin.strip()
-]
+# Telegram Bot API getFile currently allows downloads up to 20 MB.
+TELEGRAM_MAX_AUDIO_SIZE_MB = min(
+    int(os.getenv("TELEGRAM_MAX_AUDIO_SIZE_MB", "20")),
+    20,
+)
+
