@@ -1,8 +1,11 @@
+name: sentiment-classification
+
 services:
   backend:
     build:
       context: ./backend
-    container_name: mindmood-backend
+    image: sentiment-classification-backend:latest
+    container_name: sentiment-classification-backend
     environment:
       HF_HOME: /cache/huggingface
       WHISPER_MODEL_SIZE: small
@@ -21,3 +24,4 @@ services:
 
 volumes:
   huggingface_cache:
+    name: sentiment-classification-huggingface-cache
