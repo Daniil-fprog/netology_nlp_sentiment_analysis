@@ -1,8 +1,8 @@
 """Binary sentiment classification using the winner selected in the notebook."""
 
 import json
+from abc import ABC, abstractmethod
 from functools import lru_cache
-from typing import Protocol
 
 import joblib
 import numpy as np
@@ -11,13 +11,16 @@ from app.core.config import SENTIMENT_ARTIFACT_DIR
 from app.utils import clean_text, get_positive_class, get_torch_device
 
 
-class SentimentPredictor(Protocol):
+class SentimentPredictor(ABC):
     name: str
 
-    def positive_probability(self, text: str) -> float: ...
+    @abstractmethod
+    def positive_probability(self, text: str) -> float:
+        """Return the probability of positive sentiment in the 0..1 range."""
+        raise NotImplementedError
 
 
-class ClassicPredictor:
+class ClassicPredictor(SentimentPredictor):
     def __init__(self, path, *, name: str = "classic"):
         self.name = name
         self.model = joblib.load(path)
@@ -28,7 +31,7 @@ class ClassicPredictor:
         return float(probabilities[classes.index(get_positive_class(classes))])
 
 
-class BiLSTMPredictor:
+class BiLSTMPredictor(SentimentPredictor):
     def __init__(self, path):
         import torch
         from torch import nn
@@ -80,7 +83,7 @@ class BiLSTMPredictor:
             return float(self.torch.sigmoid(self.model(tokens, lengths)).item())
 
 
-class TransformerPredictor:
+class TransformerPredictor(SentimentPredictor):
     def __init__(self, path):
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer

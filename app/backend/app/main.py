@@ -14,7 +14,8 @@ from app.core.config import (
     TELEGRAM_WEBHOOK_URL,
 )
 from app.services.sentiment_service import get_sentiment_predictor
-from app.services.telegram_bot_service import TelegramBotService, run_polling
+from app.services.telegram_bot_service import TelegramBotService
+from app.services.telegram_update_handler import TelegramUpdateHandler
 from app.services.transcription_service import get_whisper_model
 from app.services.translation_service import get_translator
 
@@ -40,17 +41,23 @@ async def lifespan(application: FastAPI):
 
     if TELEGRAM_BOT_TOKEN:
         bot = TelegramBotService(TELEGRAM_BOT_TOKEN)
+        handler = TelegramUpdateHandler(bot)
         application.state.telegram_bot = bot
+        application.state.telegram_handler = handler
 
         if TELEGRAM_MODE == "polling":
             await bot.delete_webhook()
-            polling_task = asyncio.create_task(run_polling(bot))
+            polling_task = asyncio.create_task(handler.run_polling())
+
         elif TELEGRAM_MODE == "webhook":
             if not TELEGRAM_WEBHOOK_URL:
                 raise RuntimeError("Для webhook задайте TELEGRAM_WEBHOOK_URL")
+
             webhook_url = f"{TELEGRAM_WEBHOOK_URL}/api/telegram/webhook"
+            
             await bot.set_webhook(webhook_url, TELEGRAM_WEBHOOK_SECRET)
             logger.info("Telegram webhook configured: %s", webhook_url)
+
         else:
             raise RuntimeError("TELEGRAM_MODE должен быть polling или webhook")
 

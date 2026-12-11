@@ -9,6 +9,7 @@ import pytest
 from app.services.audio_analysis_service import AudioAnalysisResult
 from app.services.text_analysis_service import TextAnalysisResult
 import app.services.telegram_bot_service as telegram_service
+import app.services.telegram_update_handler as telegram_handler
 
 
 class FakeBot:
@@ -45,10 +46,15 @@ def voice_update(file_size=1024):
     }
 
 
+def process_update(bot, update):
+    handler = telegram_handler.TelegramUpdateHandler(bot)
+    asyncio.run(handler.process_update(update))
+
+
 def test_voice_is_downloaded_analyzed_and_answered(monkeypatch):
     bot = FakeBot()
     monkeypatch.setattr(
-        telegram_service,
+        telegram_handler,
         "analyze_audio",
         lambda _: AudioAnalysisResult(
             transcript="Сегодня прекрасный день",
@@ -60,7 +66,7 @@ def test_voice_is_downloaded_analyzed_and_answered(monkeypatch):
         ),
     )
 
-    asyncio.run(telegram_service.process_telegram_update(voice_update(), bot))
+    process_update(bot, voice_update())
 
     assert bot.downloaded is True
     assert bot.actions == [(30, "typing")]
@@ -76,7 +82,7 @@ def test_start_command_returns_instructions():
         "update_id": 11,
         "message": {"message_id": 21, "chat": {"id": 31}, "text": "/start"},
     }
-    asyncio.run(telegram_service.process_telegram_update(update, bot))
+    process_update(bot, update)
     assert "Отправьте текст, голосовое сообщение" in bot.messages[0][1]
     assert bot.downloaded is False
 
@@ -84,7 +90,7 @@ def test_start_command_returns_instructions():
 def test_text_is_analyzed_and_answered(monkeypatch):
     bot = FakeBot()
     monkeypatch.setattr(
-        telegram_service,
+        telegram_handler,
         "analyze_text",
         lambda text: TextAnalysisResult(
             original_text=text,
@@ -103,7 +109,7 @@ def test_text_is_analyzed_and_answered(monkeypatch):
         },
     }
 
-    asyncio.run(telegram_service.process_telegram_update(update, bot))
+    process_update(bot, update)
 
     assert len(bot.messages) == 1
     assert "Позитивная" in bot.messages[0][1]
@@ -113,10 +119,8 @@ def test_text_is_analyzed_and_answered(monkeypatch):
 
 def test_too_large_voice_is_rejected_before_download():
     bot = FakeBot()
-    too_large = (telegram_service.TELEGRAM_MAX_AUDIO_SIZE_MB + 1) * 1024 * 1024
-    asyncio.run(
-        telegram_service.process_telegram_update(voice_update(too_large), bot)
-    )
+    too_large = (telegram_handler.TELEGRAM_MAX_AUDIO_SIZE_MB + 1) * 1024 * 1024
+    process_update(bot, voice_update(too_large))
     assert "Файл слишком большой" in bot.messages[0][1]
     assert bot.downloaded is False
 
@@ -128,7 +132,7 @@ def test_chat_action_error_is_handled():
 
     bot = ChatActionErrorBot()
 
-    asyncio.run(telegram_service.process_telegram_update(voice_update(), bot))
+    process_update(bot, voice_update())
 
     assert bot.downloaded is False
     assert len(bot.messages) == 1

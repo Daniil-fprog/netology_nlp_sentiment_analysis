@@ -15,6 +15,7 @@ from app.core.config import (
 def get_whisper_model():
     try:
         from faster_whisper import WhisperModel
+
     except ImportError as exc:
         raise RuntimeError("Не установлен пакет faster-whisper") from exc
 

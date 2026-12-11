@@ -56,15 +56,17 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail=(
-                    "Неподдерживаемый формат аудио. "
-                    f"Допустимые расширения: {supported}"
+                    f"Неподдерживаемый формат аудио. Допустимые расширения: {supported}"
                 ),
             )
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=original_suffix) as temp_file:
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=original_suffix
+        ) as temp_file:
             temp_path = Path(temp_file.name)
             while chunk := await file.read(UPLOAD_CHUNK_SIZE):
                 uploaded_bytes += len(chunk)
+
                 if uploaded_bytes > max_bytes:
                     raise HTTPException(
                         status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -83,11 +85,13 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
 
         try:
             result = await run_in_threadpool(analyze_audio, temp_path)
+
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(exc),
             ) from exc
+
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -102,6 +106,7 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
             sentiment_score=result.sentiment_score,
             model_confidence=result.model_confidence,
         )
+
     finally:
         await file.close()
         remove_file_if_exists(temp_path)

@@ -6,7 +6,6 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 
 from app.core.config import TELEGRAM_WEBHOOK_SECRET
-from app.services.telegram_bot_service import process_telegram_update
 
 
 router = APIRouter(prefix="/api/telegram", tags=["telegram"])
@@ -19,9 +18,9 @@ async def telegram_webhook(
     background_tasks: BackgroundTasks,
     x_telegram_bot_api_secret_token: str | None = Header(default=None),
 ):
-    bot = getattr(request.app.state, "telegram_bot", None)
+    handler = getattr(request.app.state, "telegram_handler", None)
 
-    if bot is None:
+    if handler is None:
         raise HTTPException(status_code=503, detail="Telegram-бот не настроен")
 
     if TELEGRAM_WEBHOOK_SECRET and not secrets.compare_digest(
@@ -29,6 +28,6 @@ async def telegram_webhook(
     ):
         raise HTTPException(status_code=403, detail="Неверный секрет webhook")
 
-    background_tasks.add_task(process_telegram_update, update, bot)
+    background_tasks.add_task(handler.process_update, update)
 
     return {"ok": True}

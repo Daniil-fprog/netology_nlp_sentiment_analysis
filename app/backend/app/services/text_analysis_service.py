@@ -22,6 +22,7 @@ def analyze_text(text: str) -> TextAnalysisResult:
 
     analysis_text = translate_to_english(original_text)
     label, score, confidence = predict_sentiment(analysis_text)
+
     return TextAnalysisResult(
         original_text=original_text,
         analysis_text=analysis_text,
