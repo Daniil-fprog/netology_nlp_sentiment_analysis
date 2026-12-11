@@ -67,7 +67,7 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
                 uploaded_bytes += len(chunk)
                 if uploaded_bytes > max_bytes:
                     raise HTTPException(
-                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                         detail=(
                             "Аудиофайл слишком большой. "
                             f"Максимум — {ANALYSIS_MAX_AUDIO_SIZE_MB} МБ."

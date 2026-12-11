@@ -16,6 +16,7 @@ from app.core.config import (
     TELEGRAM_POLL_TIMEOUT,
 )
 from app.services.audio_analysis_service import AudioAnalysisResult, analyze_audio
+from app.services.text_analysis_service import TextAnalysisResult, analyze_text
 
 
 logger = logging.getLogger(__name__)
@@ -50,13 +51,21 @@ class TelegramBotService:
                 json=payload or {},
                 timeout=timeout,
             )
-            response.raise_for_status()
-            body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise TelegramAPIError(f"Ошибка запроса Telegram {method}: {exc}") from exc
-        if not body.get("ok"):
+        except httpx.RequestError:
+            # Do not include the request URL here: it contains the bot token.
             raise TelegramAPIError(
-                f"Telegram отклонил {method}: {body.get('description', 'unknown error')}"
+                f"Сетевая ошибка при запросе Telegram {method}"
+            ) from None
+
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+
+        if not response.is_success or not body.get("ok"):
+            description = body.get("description", f"HTTP {response.status_code}")
+            raise TelegramAPIError(
+                f"Telegram отклонил {method}: {description}"
             )
         return body.get("result")
 
@@ -92,8 +101,11 @@ class TelegramBotService:
                                 f"Голосовое сообщение больше {TELEGRAM_MAX_AUDIO_SIZE_MB} МБ"
                             )
                         output.write(chunk)
-        except httpx.HTTPError as exc:
-            raise TelegramAPIError(f"Не удалось скачать голосовое сообщение: {exc}") from exc
+        except httpx.HTTPError:
+            # The download URL also contains the bot token.
+            raise TelegramAPIError(
+                "Не удалось скачать голосовое сообщение из Telegram"
+            ) from None
         if downloaded == 0:
             raise ValueError("Telegram вернул пустой аудиофайл")
         return downloaded
@@ -138,6 +150,34 @@ def format_sentiment_response(result: AudioAnalysisResult) -> str:
     )
 
 
+def format_text_sentiment_response(result: TextAnalysisResult) -> str:
+    explanations = {
+        "positive": "Позитивная — в тексте преобладает положительная тональность.",
+        "negative": "Негативная — в тексте преобладает отрицательная тональность.",
+    }
+    return (
+        f"Тональность: {explanations[result.sentiment_label]}\n"
+        f"Уверенность модели: {result.model_confidence:.2f}%"
+    )
+
+
+async def send_processing_error(
+    bot: TelegramBotService,
+    chat_id: int,
+    message_id: int | None,
+    error: Exception,
+) -> None:
+    logger.exception("Telegram message processing failed")
+    try:
+        await bot.send_message(
+            chat_id,
+            f"Не удалось обработать сообщение: {error}",
+            reply_to_message_id=message_id,
+        )
+    except TelegramAPIError:
+        logger.exception("Could not send Telegram error response")
+
+
 async def process_telegram_update(
     update: dict[str, Any], bot: TelegramBotService
 ) -> None:
@@ -153,17 +193,29 @@ async def process_telegram_update(
     if text.startswith(("/start", "/help")):
         await bot.send_message(
             chat_id,
-            "Отправьте голосовое сообщение. Я расшифрую речь и определю "
-            "тональность: позитивную или негативную.",
+            "Отправьте текст, голосовое сообщение или аудиофайл. "
+            "Я определю тональность: позитивную или негативную.",
             reply_to_message_id=message_id,
         )
+        return
+
+    if text:
+        try:
+            result = await run_in_threadpool(analyze_text, text)
+            await bot.send_message(
+                chat_id,
+                format_text_sentiment_response(result),
+                reply_to_message_id=message_id,
+            )
+        except (ValueError, RuntimeError, TelegramAPIError) as exc:
+            await send_processing_error(bot, chat_id, message_id, exc)
         return
 
     media = message.get("voice") or message.get("audio")
     if not isinstance(media, dict) or not media.get("file_id"):
         await bot.send_message(
             chat_id,
-            "Пожалуйста, отправьте голосовое сообщение или аудиофайл.",
+            "Пожалуйста, отправьте текст, голосовое сообщение или аудиофайл.",
             reply_to_message_id=message_id,
         )
         return
@@ -178,10 +230,10 @@ async def process_telegram_update(
         )
         return
 
-    await bot.send_chat_action(chat_id, "typing")
     suffix = ".ogg" if message.get("voice") else ".mp3"
     temp_path: Path | None = None
     try:
+        await bot.send_chat_action(chat_id, "typing")
         file_path = await bot.get_file_path(str(media["file_id"]))
         telegram_suffix = Path(file_path).suffix.lower()
         if telegram_suffix in {".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a"}:
@@ -196,12 +248,7 @@ async def process_telegram_update(
             reply_to_message_id=message_id,
         )
     except (ValueError, RuntimeError, TelegramAPIError) as exc:
-        logger.exception("Telegram voice processing failed")
-        await bot.send_message(
-            chat_id,
-            f"Не удалось обработать сообщение: {exc}",
-            reply_to_message_id=message_id,
-        )
+        await send_processing_error(bot, chat_id, message_id, exc)
     finally:
         if temp_path is not None:
             try:

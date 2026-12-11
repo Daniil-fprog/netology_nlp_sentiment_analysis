@@ -191,7 +191,7 @@
           ]
         },
         {
-          "name": "Unsupported text message",
+          "name": "Analyze text message",
           "request": {
             "method": "POST",
             "header": [
@@ -226,7 +226,7 @@
                 "webhook"
               ]
             },
-            "description": "Проверяет ветку сообщения без voice/audio. Бот должен попросить отправить голосовое сообщение."
+            "description": "Отправляет текст для sentiment-анализа. При корректных chat_id и message_id бот ответит классом тональности и уверенностью модели."
           },
           "response": [],
           "event": [

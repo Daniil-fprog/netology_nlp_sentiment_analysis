@@ -3,9 +3,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.services.sentiment_service import predict_sentiment
+from app.services.text_analysis_service import analyze_text
 from app.services.transcription_service import transcribe_audio
-from app.services.translation_service import translate_to_english
 
 
 @dataclass(frozen=True)
@@ -20,13 +19,12 @@ class AudioAnalysisResult:
 
 def analyze_audio(audio_path: Path) -> AudioAnalysisResult:
     transcript, detected_language = transcribe_audio(audio_path)
-    analysis_text = translate_to_english(transcript)
-    label, score, confidence = predict_sentiment(analysis_text)
+    text_result = analyze_text(transcript)
     return AudioAnalysisResult(
         transcript=transcript,
         detected_language=detected_language,
-        analysis_text=analysis_text,
-        sentiment_label=label,
-        sentiment_score=score,
-        model_confidence=confidence,
+        analysis_text=text_result.analysis_text,
+        sentiment_label=text_result.sentiment_label,
+        sentiment_score=text_result.sentiment_score,
+        model_confidence=text_result.model_confidence,
     )
