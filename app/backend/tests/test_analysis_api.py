@@ -14,8 +14,10 @@ class StubPredictor:
 
 @pytest.fixture(autouse=True)
 def stub_startup_sentiment_model(monkeypatch):
-    """Keep endpoint tests independent from local notebook artifacts."""
+    """Keep endpoint tests independent from local ML artifacts."""
     monkeypatch.setattr(main, "get_sentiment_predictor", lambda: StubPredictor())
+    monkeypatch.setattr(main, "get_whisper_model", lambda: object())
+    monkeypatch.setattr(main, "get_translator", lambda: object())
     monkeypatch.setattr(main, "TELEGRAM_BOT_TOKEN", "")
 
 

@@ -1,8 +1,6 @@
 """Binary sentiment classification using the winner selected in the notebook."""
 
-import html
 import json
-import re
 from functools import lru_cache
 from typing import Protocol
 
@@ -10,29 +8,13 @@ import joblib
 import numpy as np
 
 from app.core.config import SENTIMENT_ARTIFACT_DIR
-
-
-def clean_text(text: str) -> str:
-    text = html.unescape(str(text)).lower()
-    text = re.sub(r"https?://\S+|www\.\S+", " ", text)
-    text = re.sub(r"@\w+", " ", text)
-    text = re.sub(r"[^a-z\s]", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+from app.utils import clean_text, get_positive_class, get_torch_device
 
 
 class SentimentPredictor(Protocol):
     name: str
 
     def positive_probability(self, text: str) -> float: ...
-
-
-def _positive_class(classes: list[object]) -> object:
-    for candidate in (1, 4, "1", "4", "positive", "pos"):
-        if candidate in classes:
-            return candidate
-    if len(classes) == 2:
-        return classes[-1]
-    raise RuntimeError(f"Модель должна иметь два класса, получено: {classes}")
 
 
 class ClassicPredictor:
@@ -43,15 +25,7 @@ class ClassicPredictor:
     def positive_probability(self, text: str) -> float:
         probabilities = self.model.predict_proba([text])[0]
         classes = list(self.model.classes_)
-        return float(probabilities[classes.index(_positive_class(classes))])
-
-
-def _torch_device(torch):
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+        return float(probabilities[classes.index(get_positive_class(classes))])
 
 
 class BiLSTMPredictor:
@@ -65,7 +39,7 @@ class BiLSTMPredictor:
         self.vocab = checkpoint["vocab"]
         self.config = checkpoint["config"]
         self.torch = torch
-        self.device = _torch_device(torch)
+        self.device = get_torch_device(torch)
 
         class BiLSTMClassifier(nn.Module):
             def __init__(inner_self):
@@ -113,7 +87,7 @@ class TransformerPredictor:
 
         self.name = "transformer"
         self.torch = torch
-        self.device = _torch_device(torch)
+        self.device = get_torch_device(torch)
         self.tokenizer = AutoTokenizer.from_pretrained(path)
         self.model = AutoModelForSequenceClassification.from_pretrained(path)
         self.model.to(self.device).eval()
@@ -131,6 +105,7 @@ class TransformerPredictor:
 @lru_cache(maxsize=1)
 def get_sentiment_predictor() -> SentimentPredictor:
     manifest_path = SENTIMENT_ARTIFACT_DIR / "manifest.json"
+
     if not manifest_path.is_file():
         raise RuntimeError(
             f"Модель тональности не найдена: {manifest_path}. "
@@ -149,12 +124,15 @@ def get_sentiment_predictor() -> SentimentPredictor:
         "bilstm": "bilstm_path",
         "transformer": "transformer_path",
     }
+
     path_key = path_key_by_model.get(winner)
     if path_key is None:
         raise RuntimeError(f"Неизвестная модель в manifest.json: {winner!r}")
+
     relative_path = manifest.get(path_key)
     if not relative_path:
         raise RuntimeError(f"В manifest.json отсутствует поле {path_key}")
+
     model_path = SENTIMENT_ARTIFACT_DIR / relative_path
     if not model_path.exists():
         raise RuntimeError(
@@ -164,8 +142,10 @@ def get_sentiment_predictor() -> SentimentPredictor:
 
     if winner == "classic":
         return ClassicPredictor(model_path, name=winner)
+
     if winner == "bilstm":
         return BiLSTMPredictor(model_path)
+
     return TransformerPredictor(model_path)
 
 
@@ -177,9 +157,9 @@ def predict_sentiment(text: str) -> tuple[str, float, float]:
 
     predictor = get_sentiment_predictor()
     positive_probability = float(np.clip(predictor.positive_probability(cleaned), 0, 1))
+
     label = "positive" if positive_probability >= 0.5 else "negative"
+
     confidence = max(positive_probability, 1 - positive_probability)
+
     return label, round(positive_probability * 100, 2), round(confidence * 100, 2)
-
-
-predict_sentimental = predict_sentiment

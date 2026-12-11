@@ -27,10 +27,13 @@ def get_whisper_model():
 
 def transcribe_audio(path: Path) -> tuple[str, str | None]:
     model = get_whisper_model()
+
     segments, info = model.transcribe(
         str(path), language=WHISPER_LANGUAGE, vad_filter=True, beam_size=5
     )
+
     transcript = " ".join(segment.text.strip() for segment in segments).strip()
     if not transcript:
         raise ValueError("В аудио не удалось распознать речь")
+
     return transcript, getattr(info, "language", WHISPER_LANGUAGE)

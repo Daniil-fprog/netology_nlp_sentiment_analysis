@@ -20,6 +20,7 @@ class AudioAnalysisResult:
 def analyze_audio(audio_path: Path) -> AudioAnalysisResult:
     transcript, detected_language = transcribe_audio(audio_path)
     text_result = analyze_text(transcript)
+
     return AudioAnalysisResult(
         transcript=transcript,
         detected_language=detected_language,

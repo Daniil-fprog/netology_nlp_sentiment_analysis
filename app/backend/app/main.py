@@ -15,6 +15,8 @@ from app.core.config import (
 )
 from app.services.sentiment_service import get_sentiment_predictor
 from app.services.telegram_bot_service import TelegramBotService, run_polling
+from app.services.transcription_service import get_whisper_model
+from app.services.translation_service import get_translator
 
 
 logger = logging.getLogger(__name__)
@@ -22,14 +24,24 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # Fail early with an actionable message instead of accepting audio without a model.
+    # Load every ML model before accepting requests. The cached getters ensure that
+    # text and audio processing reuse these instances for the process lifetime.
     predictor = get_sentiment_predictor()
     logger.info("Sentiment model loaded: %s", predictor.name)
+
+    get_whisper_model()
+    logger.info("Whisper model loaded")
+    
+    get_translator()
+    logger.info("Translation model loaded")
+
     polling_task: asyncio.Task | None = None
     bot: TelegramBotService | None = None
+
     if TELEGRAM_BOT_TOKEN:
         bot = TelegramBotService(TELEGRAM_BOT_TOKEN)
         application.state.telegram_bot = bot
+
         if TELEGRAM_MODE == "polling":
             await bot.delete_webhook()
             polling_task = asyncio.create_task(run_polling(bot))
@@ -41,15 +53,18 @@ async def lifespan(application: FastAPI):
             logger.info("Telegram webhook configured: %s", webhook_url)
         else:
             raise RuntimeError("TELEGRAM_MODE должен быть polling или webhook")
+
     try:
         yield
     finally:
         if polling_task is not None:
             polling_task.cancel()
+
             try:
                 await polling_task
             except asyncio.CancelledError:
                 pass
+
         if bot is not None:
             await bot.close()
 
@@ -60,6 +75,7 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
 
 @app.get("/api/health", tags=["system"])
 def health():

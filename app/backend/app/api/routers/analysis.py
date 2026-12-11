@@ -1,6 +1,5 @@
 """Direct HTTP audio analysis endpoint."""
 
-import os
 import tempfile
 from pathlib import Path
 
@@ -10,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import ANALYSIS_MAX_AUDIO_SIZE_MB
 from app.services.audio_analysis_service import analyze_audio
+from app.utils import remove_file_if_exists
 
 
 router = APIRouter(prefix="/api", tags=["analysis"])
@@ -104,8 +104,4 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
         )
     finally:
         await file.close()
-        if temp_path is not None:
-            try:
-                os.unlink(temp_path)
-            except FileNotFoundError:
-                pass
+        remove_file_if_exists(temp_path)
