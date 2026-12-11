@@ -1,0 +1,358 @@
+{
+  "info": {
+    "_postman_id": "883c96e3-c2f1-4cff-987d-440ba35c63de",
+    "name": "Voice Sentiment Backend API",
+    "description": "Коллекция для проверки FastAPI backend. Перед запуском задайте переменные коллекции. Запросы Telegram webhook имитируют входящие обновления Telegram и требуют запущенного backend с TELEGRAM_BOT_TOKEN. Запрос с voice также требует реального file_id, доступного текущему Telegram-боту.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "telegram_webhook_secret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "telegram_chat_id",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "telegram_message_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "telegram_file_id",
+      "value": "REPLACE_WITH_REAL_TELEGRAM_FILE_ID",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            },
+            "description": "Проверяет, что FastAPI-приложение запущено. Backend загружает sentiment-модель до того, как этот endpoint становится доступен."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Health response is OK\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.deep.equal({ status: \"ok\" });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Direct analysis",
+      "description": "Прямая загрузка аудиофайла без Telegram.",
+      "item": [
+        {
+          "name": "Analyze audio file",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "description": "Выберите локальный аудиофайл поддерживаемого формата.",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/analyze",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "analyze"
+              ]
+            },
+            "description": "Загружает аудио напрямую и возвращает расшифровку, язык, текст анализа, тональность и уверенность модели. В Body выберите файл для поля file."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Analysis response has required fields\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys(\"transcript\", \"detected_language\", \"analysis_text\", \"sentiment_label\", \"sentiment_score\", \"model_confidence\");",
+                  "    pm.expect([\"positive\", \"negative\"]).to.include(body.sentiment_label);",
+                  "    pm.expect(body.sentiment_score).to.be.a(\"number\");",
+                  "    pm.expect(body.model_confidence).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Telegram webhook",
+      "description": "Эти запросы имитируют JSON updates от Telegram. Они не загружают локальный аудиофайл напрямую: backend получает аудио у Telegram по file_id.",
+      "item": [
+        {
+          "name": "Start command",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegram_webhook_secret}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": 100001,\n  \"message\": {\n    \"message_id\": {{telegram_message_id}},\n    \"chat\": {\n      \"id\": {{telegram_chat_id}},\n      \"type\": \"private\"\n    },\n    \"text\": \"/start\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/telegram/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "webhook"
+              ]
+            },
+            "description": "Имитирует команду /start. При корректных chat_id и message_id бот отправит инструкцию в Telegram."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Webhook accepted the update\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.deep.equal({ ok: true });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported text message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegram_webhook_secret}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": 100002,\n  \"message\": {\n    \"message_id\": {{telegram_message_id}},\n    \"chat\": {\n      \"id\": {{telegram_chat_id}},\n      \"type\": \"private\"\n    },\n    \"text\": \"Проверка текстового сообщения\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/telegram/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "webhook"
+              ]
+            },
+            "description": "Проверяет ветку сообщения без voice/audio. Бот должен попросить отправить голосовое сообщение."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Webhook accepted the update\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.deep.equal({ ok: true });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Voice message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegram_webhook_secret}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": 100003,\n  \"message\": {\n    \"message_id\": {{telegram_message_id}},\n    \"chat\": {\n      \"id\": {{telegram_chat_id}},\n      \"type\": \"private\"\n    },\n    \"voice\": {\n      \"file_id\": \"{{telegram_file_id}}\",\n      \"file_unique_id\": \"postman-test-file\",\n      \"duration\": 5,\n      \"file_size\": 1024,\n      \"mime_type\": \"audio/ogg\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/telegram/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "webhook"
+              ]
+            },
+            "description": "Запускает полный pipeline: скачивание файла из Telegram, Whisper, перевод и sentiment. Укажите настоящий telegram_file_id, принадлежащий боту. Результат отправляется в Telegram, а HTTP-ответ только подтверждает приём update."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Webhook accepted the update\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.deep.equal({ ok: true });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid webhook secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "definitely-invalid-secret",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"update_id\": 100004\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/telegram/webhook",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "telegram",
+                "webhook"
+              ]
+            },
+            "description": "Ожидает HTTP 403. Запускайте только когда backend настроен с непустым TELEGRAM_WEBHOOK_SECRET."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invalid secret is rejected\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().detail).to.eql(\"Неверный секрет webhook\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

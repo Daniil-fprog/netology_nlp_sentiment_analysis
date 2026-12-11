@@ -25,6 +25,17 @@ docker compose up --build
 Swagger: <http://localhost:8000/docs>  
 Healthcheck: <http://localhost:8000/api/health>
 
+Прямой анализ аудиофайла без Telegram:
+
+```bash
+curl -X POST http://localhost:8000/api/analyze \
+  -F "file=@/path/to/audio.ogg"
+```
+
+Ответ содержит расшифровку, определённый язык, текст для анализа, класс
+тональности, positive score и уверенность модели. Максимальный размер файла
+задаётся через `ANALYSIS_MAX_AUDIO_SIZE_MB` (20 МБ по умолчанию, не более 100 МБ).
+
 По умолчанию бот работает через long polling, поэтому публичный домен не нужен. При первой обработке backend скачает Whisper `small` и переводчик `Helsinki-NLP/opus-mt-ru-en`. Модели кэшируются в Docker volume.
 
 ## Локальный запуск backend
@@ -59,6 +70,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - `WHISPER_DEVICE=cpu`;
 - `WHISPER_COMPUTE_TYPE=int8`;
 - `SENTIMENT_ARTIFACT_DIR` — каталог с `manifest.json` и моделями первого ноутбука;
+- `ANALYSIS_MAX_AUDIO_SIZE_MB` — лимит прямой загрузки аудио, по умолчанию 20 МБ;
 - `TELEGRAM_BOT_TOKEN` — токен от BotFather;
 - `TELEGRAM_MODE` — `polling` (по умолчанию) или `webhook`;
 - `TELEGRAM_WEBHOOK_URL` — публичный HTTPS origin без пути;

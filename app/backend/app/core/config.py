@@ -24,6 +24,12 @@ TRANSLATION_MODEL_NAME = os.getenv(
     "TRANSLATION_MODEL_NAME", "Helsinki-NLP/opus-mt-ru-en"
 )
 
+# DIRECT AUDIO UPLOAD
+ANALYSIS_MAX_AUDIO_SIZE_MB = min(
+    max(int(os.getenv("ANALYSIS_MAX_AUDIO_SIZE_MB", "20")), 1),
+    100,
+)
+
 # TELEGRAM
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_MODE = os.getenv("TELEGRAM_MODE", "polling").strip().lower()

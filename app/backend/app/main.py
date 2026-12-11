@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.routers import telegram
+from app.api.routers import analysis, telegram
 from app.core.config import (
     TELEGRAM_BOT_TOKEN,
     TELEGRAM_MODE,
@@ -67,3 +67,4 @@ def health():
 
 
 app.include_router(telegram.router)
+app.include_router(analysis.router)
