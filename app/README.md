@@ -45,9 +45,25 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements.txt
-export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
 uvicorn app.main:app --reload
 ```
+
+Настройки и секреты хранятся в `app/.env`. Создайте его из примера и укажите
+токен бота:
+
+```bash
+cd app
+cp .env.example .env
+```
+
+```dotenv
+TELEGRAM_BOT_TOKEN=токен_от_BotFather
+TELEGRAM_MODE=polling
+```
+
+Backend автоматически читает этот файл. Переменные, явно заданные в shell,
+имеют приоритет над значениями из `.env`. Docker Compose также автоматически
+использует `app/.env` при запуске из каталога `app`.
 
 ## Режим webhook
 

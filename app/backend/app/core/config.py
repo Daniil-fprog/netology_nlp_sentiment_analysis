@@ -3,8 +3,14 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE = BASE_DIR.parent / ".env"
+
+# Shell variables take precedence over values from app/.env.
+load_dotenv(ENV_FILE, override=False)
 
 # ML MODEL
 SENTIMENT_ARTIFACT_DIR = Path(
