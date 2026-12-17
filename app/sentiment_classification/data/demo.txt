@@ -1,0 +1,5 @@
+Синтетическое голосовое сообщение на английском языке (OGG/Opus).
+Источник — sample_01.aiff из ДЗ 3.
+Автоматическая расшифровка faster-whisper small
+I had a wonderful day and feel incredibly happy.
+Класс DistilBERT — positive. Уверенность — 99.34%.
