@@ -16,6 +16,22 @@ services:
       TELEGRAM_MODE: ${TELEGRAM_MODE:-polling}
       TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-pretty}
+      LOG_COLORS: ${LOG_COLORS:-true}
+      LOG_EMOJI: ${LOG_EMOJI:-true}
+      LOG_TASK_HEARTBEAT_SECONDS: ${LOG_TASK_HEARTBEAT_SECONDS:-5}
+      LOG_SERVICE_HEARTBEAT_SECONDS: ${LOG_SERVICE_HEARTBEAT_SECONDS:-60}
+      LOG_SLOW_TASK_SECONDS: ${LOG_SLOW_TASK_SECONDS:-30}
+      LOG_RESOURCE_USAGE: ${LOG_RESOURCE_USAGE:-true}
+      LOG_USER_INFO: ${LOG_USER_INFO:-true}
+      LOG_MESSAGE_TEXT: ${LOG_MESSAGE_TEXT:-false}
+      LOG_TRANSCRIPT: ${LOG_TRANSCRIPT:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "8000:8000"
     volumes:

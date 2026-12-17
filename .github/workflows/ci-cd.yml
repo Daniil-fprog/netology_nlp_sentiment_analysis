@@ -1,0 +1,84 @@
+name: CI / CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate deployment and Compose configuration
+        run: |
+          bash -n deploy.sh
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f compose.deploy.yml config --quiet
+
+      - name: Build backend
+        run: docker build -t "sentiment-classification-backend:$GITHUB_SHA" backend
+
+      - name: Run tests in the built image
+        run: |
+          docker run --rm -v "$PWD/backend/tests:/app/tests:ro" \
+            -v "$PWD/backend/requirements-dev.txt:/app/requirements-dev.txt:ro" \
+            "sentiment-classification-backend:$GITHUB_SHA" sh -ec '
+              python -m pip install -r requirements-dev.txt
+              python -m pip check
+              python -m compileall -q app
+              python -m pytest -q tests
+            '
+
+      - name: Export tested image for deployment
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        run: docker save "sentiment-classification-backend:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/backend.tar.gz"
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        with:
+          name: backend-${{ github.sha }}
+          path: ${{ runner.temp }}/backend.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: sentiment-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Deploy via SSH and check readiness
+        working-directory: app
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash deploy.sh

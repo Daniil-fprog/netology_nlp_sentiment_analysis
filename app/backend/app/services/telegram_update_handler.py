@@ -1,21 +1,18 @@
 """Telegram update orchestration for text and audio sentiment analysis."""
 
 import asyncio
-import logging
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from starlette.concurrency import run_in_threadpool
 
+from app.core import monitoring as log
 from app.core.config import TELEGRAM_MAX_AUDIO_SIZE_MB
 from app.services.audio_analysis_service import AudioAnalysisResult, analyze_audio
 from app.services.telegram_bot_service import TelegramAPIError, TelegramBotService
 from app.services.text_analysis_service import TextAnalysisResult, analyze_text
 from app.utils import remove_file_if_exists
-
-
-logger = logging.getLogger(__name__)
 
 
 class TelegramUpdateHandler:
@@ -39,12 +36,8 @@ class TelegramUpdateHandler:
             await self._send_start_message(chat_id, message_id)
             return
 
-        if text:
-            await self._process_text(chat_id, message_id, text)
-            return
-
         media = message.get("voice") or message.get("audio")
-        if not isinstance(media, dict) or not media.get("file_id"):
+        if not text and (not isinstance(media, dict) or not media.get("file_id")):
             await self.bot.send_message(
                 chat_id,
                 "Пожалуйста, отправьте текст, голосовое сообщение или аудиофайл.",
@@ -52,11 +45,52 @@ class TelegramUpdateHandler:
             )
             return
 
-        await self._process_audio(chat_id, message_id, message, media)
+        if text:
+            description = f"Текст · {len(text)} символов"
+            if log.MESSAGE_TEXT:
+                description += " · " + log.safe(text)
+        else:
+            description = "Голосовое" if message.get("voice") else "Аудио"
+            description += (
+                f" · {log.safe(media.get('duration', '?'))} с"
+                f" · {log.safe(media.get('file_size', '?'))} байт"
+            )
+
+        async with log.task(
+            "Telegram · " + description + log.sender(message), 3 if text else 5
+        ) as job:
+            try:
+                if text:
+                    result = await run_in_threadpool(analyze_text, text)
+                    response = self._format_text_response(result)
+                else:
+                    file_size = media.get("file_size")
+                    if (
+                        isinstance(file_size, int)
+                        and file_size > TELEGRAM_MAX_AUDIO_SIZE_MB * 1024**2
+                    ):
+                        job.failure = "Превышен лимит размера"
+                        await self.bot.send_message(
+                            chat_id,
+                            f"Файл слишком большой. Максимум — {TELEGRAM_MAX_AUDIO_SIZE_MB} МБ.",
+                            reply_to_message_id=message_id,
+                        )
+                        return
+                    result = await self._process_audio(chat_id, message, media)
+                    response = self._format_audio_response(result)
+
+                log.classified(result)
+                with log.stage("Отправка ответа в Telegram"):
+                    await self.bot.send_message(
+                        chat_id, response, reply_to_message_id=message_id
+                    )
+            except (ValueError, RuntimeError, TelegramAPIError) as exc:
+                job.failure = type(exc).__name__
+                await self._send_processing_error(chat_id, message_id, exc)
 
     async def run_polling(self) -> None:
         offset: int | None = None
-        logger.info("Telegram bot started in long-polling mode")
+        log.event("INFO", "Telegram · long polling запущен")
 
         while True:
             try:
@@ -73,8 +107,11 @@ class TelegramUpdateHandler:
             except asyncio.CancelledError:
                 raise
 
-            except Exception:
-                logger.exception("Telegram polling iteration failed")
+            except Exception as exc:
+                log.event(
+                    "ERROR",
+                    f"Telegram polling · {type(exc).__name__} · повтор через 3 с",
+                )
                 await asyncio.sleep(3)
 
     async def _send_start_message(self, chat_id: int, message_id: int | None) -> None:
@@ -85,67 +122,28 @@ class TelegramUpdateHandler:
             reply_to_message_id=message_id,
         )
 
-    async def _process_text(
-        self, chat_id: int, message_id: int | None, text: str
-    ) -> None:
-        try:
-            result = await run_in_threadpool(analyze_text, text)
-
-            await self.bot.send_message(
-                chat_id,
-                self._format_text_response(result),
-                reply_to_message_id=message_id,
-            )
-
-        except (ValueError, RuntimeError, TelegramAPIError) as exc:
-            await self._send_processing_error(chat_id, message_id, exc)
-
     async def _process_audio(
-        self,
-        chat_id: int,
-        message_id: int | None,
-        message: dict[str, Any],
-        media: dict[str, Any],
-    ) -> None:
-        max_bytes = TELEGRAM_MAX_AUDIO_SIZE_MB * 1024 * 1024
-        file_size = media.get("file_size")
-        if isinstance(file_size, int) and file_size > max_bytes:
-            await self.bot.send_message(
-                chat_id,
-                f"Файл слишком большой. Максимум — {TELEGRAM_MAX_AUDIO_SIZE_MB} МБ.",
-                reply_to_message_id=message_id,
-            )
-            return
-
+        self, chat_id: int, message: dict[str, Any], media: dict[str, Any]
+    ) -> AudioAnalysisResult:
         suffix = ".ogg" if message.get("voice") else ".mp3"
         temp_path: Path | None = None
-
         try:
-            await self.bot.send_chat_action(chat_id, "typing")
-            file_path = await self.bot.get_file_path(str(media["file_id"]))
-
-            telegram_suffix = Path(file_path).suffix.lower()
-            if telegram_suffix in self.SUPPORTED_AUDIO_SUFFIXES:
-                suffix = telegram_suffix
-
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
-                temp_path = Path(temp_file.name)
-
-            await self.bot.download_file(file_path, temp_path)
-
-            result = await run_in_threadpool(analyze_audio, temp_path)
-
-            await self.bot.send_message(
-                chat_id,
-                self._format_audio_response(result),
-                reply_to_message_id=message_id,
-            )
-
-        except (ValueError, RuntimeError, TelegramAPIError) as exc:
-            await self._send_processing_error(chat_id, message_id, exc)
-
+            with log.stage("Скачивание аудио"):
+                await self.bot.send_chat_action(chat_id, "typing")
+                file_path = await self.bot.get_file_path(str(media["file_id"]))
+                telegram_suffix = Path(file_path).suffix.lower()
+                if telegram_suffix in self.SUPPORTED_AUDIO_SUFFIXES:
+                    suffix = telegram_suffix
+                with tempfile.NamedTemporaryFile(
+                    delete=False, suffix=suffix
+                ) as temp_file:
+                    temp_path = Path(temp_file.name)
+                await self.bot.download_file(file_path, temp_path)
+            return await run_in_threadpool(analyze_audio, temp_path)
         finally:
             remove_file_if_exists(temp_path)
+            if temp_path:
+                log.event("INFO", "Временный файл удалён")
 
     async def _send_processing_error(
         self,
@@ -153,16 +151,15 @@ class TelegramUpdateHandler:
         message_id: int | None,
         error: Exception,
     ) -> None:
-        logger.exception("Telegram message processing failed")
-
         try:
             await self.bot.send_message(
                 chat_id,
                 f"Не удалось обработать сообщение: {error}",
                 reply_to_message_id=message_id,
             )
+            log.event("INFO", "Пользователь уведомлён об ошибке")
         except TelegramAPIError:
-            logger.exception("Could not send Telegram error response")
+            log.event("ERROR", "Не удалось уведомить пользователя")
 
     @staticmethod
     def _format_audio_response(result: AudioAnalysisResult) -> str:

@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
+from app.core import monitoring as log
 from app.services.sentiment_service import predict_sentiment
-from app.services.translation_service import translate_to_english
+from app.services.translation_service import contains_cyrillic, translate_to_english
 
 
 @dataclass(frozen=True)
@@ -20,8 +21,15 @@ def analyze_text(text: str) -> TextAnalysisResult:
     if not original_text:
         raise ValueError("Текст для анализа пуст")
 
-    analysis_text = translate_to_english(original_text)
-    label, score, confidence = predict_sentiment(analysis_text)
+    translation = (
+        "Перевод RU → EN"
+        if contains_cyrillic(original_text)
+        else "Перевод не требуется"
+    )
+    with log.stage(translation):
+        analysis_text = translate_to_english(original_text)
+    with log.stage("Классификация тональности"):
+        label, score, confidence = predict_sentiment(analysis_text)
 
     return TextAnalysisResult(
         original_text=original_text,

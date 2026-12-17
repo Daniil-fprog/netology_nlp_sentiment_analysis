@@ -7,10 +7,10 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from app.core import monitoring as log
 from app.core.config import ANALYSIS_MAX_AUDIO_SIZE_MB
 from app.services.audio_analysis_service import analyze_audio
 from app.utils import remove_file_if_exists
-
 
 router = APIRouter(prefix="/api", tags=["analysis"])
 
@@ -45,43 +45,51 @@ class AudioAnalysisResponse(BaseModel):
 )
 async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisResponse:
     """Analyze an uploaded audio file with the same pipeline as Telegram."""
+    async with log.task("HTTP · POST /api/analyze · аудио", 4):
+        result = await _analyze_upload(file)
+        log.classified(result)
+        return result
+
+
+async def _analyze_upload(file: UploadFile) -> AudioAnalysisResponse:
     original_suffix = Path(file.filename or "").suffix.lower()
     max_bytes = ANALYSIS_MAX_AUDIO_SIZE_MB * 1024 * 1024
     uploaded_bytes = 0
     temp_path: Path | None = None
 
     try:
-        if original_suffix not in ALLOWED_AUDIO_SUFFIXES:
-            supported = ", ".join(sorted(ALLOWED_AUDIO_SUFFIXES))
-            raise HTTPException(
-                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail=(
-                    f"Неподдерживаемый формат аудио. Допустимые расширения: {supported}"
-                ),
-            )
+        with log.stage("Приём аудиофайла"):
+            if original_suffix not in ALLOWED_AUDIO_SUFFIXES:
+                supported = ", ".join(sorted(ALLOWED_AUDIO_SUFFIXES))
+                raise HTTPException(
+                    status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                    detail=(
+                        f"Неподдерживаемый формат аудио. Допустимые расширения: {supported}"
+                    ),
+                )
 
-        with tempfile.NamedTemporaryFile(
-            delete=False, suffix=original_suffix
-        ) as temp_file:
-            temp_path = Path(temp_file.name)
-            while chunk := await file.read(UPLOAD_CHUNK_SIZE):
-                uploaded_bytes += len(chunk)
+            with tempfile.NamedTemporaryFile(
+                delete=False, suffix=original_suffix
+            ) as temp_file:
+                temp_path = Path(temp_file.name)
+                while chunk := await file.read(UPLOAD_CHUNK_SIZE):
+                    uploaded_bytes += len(chunk)
 
-                if uploaded_bytes > max_bytes:
-                    raise HTTPException(
-                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                        detail=(
-                            "Аудиофайл слишком большой. "
-                            f"Максимум — {ANALYSIS_MAX_AUDIO_SIZE_MB} МБ."
-                        ),
-                    )
-                temp_file.write(chunk)
+                    if uploaded_bytes > max_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                            detail=(
+                                "Аудиофайл слишком большой. "
+                                f"Максимум — {ANALYSIS_MAX_AUDIO_SIZE_MB} МБ."
+                            ),
+                        )
+                    temp_file.write(chunk)
 
-        if uploaded_bytes == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Загружен пустой аудиофайл",
-            )
+            if uploaded_bytes == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Загружен пустой аудиофайл",
+                )
 
         try:
             result = await run_in_threadpool(analyze_audio, temp_path)
@@ -110,3 +118,5 @@ async def analyze_uploaded_audio(file: UploadFile = File(...)) -> AudioAnalysisR
     finally:
         await file.close()
         remove_file_if_exists(temp_path)
+        if temp_path:
+            log.event("INFO", "Временный файл удалён")

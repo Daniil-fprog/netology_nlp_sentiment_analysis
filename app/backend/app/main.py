@@ -1,13 +1,15 @@
 """FastAPI application and Telegram bot for voice sentiment analysis."""
 
 import asyncio
-import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
 
 from app.api.routers import analysis, telegram
+from app.core import monitoring as log
 from app.core.config import (
+    WHISPER_MODEL_SIZE,
     TELEGRAM_BOT_TOKEN,
     TELEGRAM_MODE,
     TELEGRAM_WEBHOOK_SECRET,
@@ -20,60 +22,60 @@ from app.services.transcription_service import get_whisper_model
 from app.services.translation_service import get_translator
 
 
-logger = logging.getLogger(__name__)
-
-
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    # Load every ML model before accepting requests. The cached getters ensure that
-    # text and audio processing reuse these instances for the process lifetime.
-    predictor = get_sentiment_predictor()
-    logger.info("Sentiment model loaded: %s", predictor.name)
-
-    get_whisper_model()
-    logger.info("Whisper model loaded")
-    
-    get_translator()
-    logger.info("Translation model loaded")
-
-    polling_task: asyncio.Task | None = None
-    bot: TelegramBotService | None = None
-
-    if TELEGRAM_BOT_TOKEN:
-        bot = TelegramBotService(TELEGRAM_BOT_TOKEN)
-        handler = TelegramUpdateHandler(bot)
-        application.state.telegram_bot = bot
-        application.state.telegram_handler = handler
-
-        if TELEGRAM_MODE == "polling":
-            await bot.delete_webhook()
-            polling_task = asyncio.create_task(handler.run_polling())
-
-        elif TELEGRAM_MODE == "webhook":
-            if not TELEGRAM_WEBHOOK_URL:
-                raise RuntimeError("Для webhook задайте TELEGRAM_WEBHOOK_URL")
-
-            webhook_url = f"{TELEGRAM_WEBHOOK_URL}/api/telegram/webhook"
-            
-            await bot.set_webhook(webhook_url, TELEGRAM_WEBHOOK_SECRET)
-            logger.info("Telegram webhook configured: %s", webhook_url)
-
-        else:
-            raise RuntimeError("TELEGRAM_MODE должен быть polling или webhook")
-
+    polling_task = None
+    status_task = None
+    bot = None
+    log.event("INFO", "Запуск сервиса")
     try:
+        for name, load in (
+            ("Загрузка классификатора", get_sentiment_predictor),
+            (f"Загрузка Whisper {WHISPER_MODEL_SIZE}", get_whisper_model),
+            ("Загрузка переводчика RU → EN", get_translator),
+        ):
+            async with log.watch(log.Job(total=0, phase=name)):
+                with log.stage(name):
+                    model = await run_in_threadpool(load)
+                    if load is get_sentiment_predictor:
+                        log.event("INFO", f"Модель: {model.name}")
+
+        if TELEGRAM_BOT_TOKEN:
+            bot = TelegramBotService(TELEGRAM_BOT_TOKEN)
+            handler = TelegramUpdateHandler(bot)
+            application.state.telegram_bot = bot
+            application.state.telegram_handler = handler
+
+            if TELEGRAM_MODE == "polling":
+                await bot.delete_webhook()
+                polling_task = asyncio.create_task(handler.run_polling())
+            elif TELEGRAM_MODE == "webhook":
+                if not TELEGRAM_WEBHOOK_URL:
+                    raise RuntimeError("Для webhook задайте TELEGRAM_WEBHOOK_URL")
+                webhook_url = f"{TELEGRAM_WEBHOOK_URL}/api/telegram/webhook"
+                await bot.set_webhook(webhook_url, TELEGRAM_WEBHOOK_SECRET)
+            else:
+                raise RuntimeError("TELEGRAM_MODE должен быть polling или webhook")
+            log.event("SUCCESS", f"Telegram подключён · {TELEGRAM_MODE}")
+        else:
+            log.event("WARNING", "Telegram отключён · токен не задан")
+
+        if log.SERVICE_INTERVAL:
+            status_task = asyncio.create_task(log.service_status())
+        log.event("SUCCESS", "Сервис готов к работе")
         yield
+    except Exception as exc:
+        log.event("CRITICAL", f"Ошибка сервиса · {type(exc).__name__}")
+        raise
     finally:
-        if polling_task is not None:
-            polling_task.cancel()
-
-            try:
-                await polling_task
-            except asyncio.CancelledError:
-                pass
-
+        for task in (status_task, polling_task):
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
         if bot is not None:
             await bot.close()
+        log.event("INFO", "Сервис остановлен")
 
 
 app = FastAPI(
