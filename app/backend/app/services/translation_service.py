@@ -5,6 +5,10 @@ from functools import lru_cache
 
 from app.core.config import TRANSLATION_MODEL_NAME
 
+# The default branch only ships legacy PyTorch weights. This snapshot includes
+# the safetensors conversion and the matching Marian tokenizer and config.
+TRANSLATOR_REVISION = "7c84e70e05294db4fead6135d04585020413f78b"
+
 
 def contains_cyrillic(text: str) -> bool:
     return bool(re.search(r"[Ѐ-ӿ]", text))
@@ -16,8 +20,13 @@ def get_translator():
     import torch
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(TRANSLATION_MODEL_NAME)
-    model = AutoModelForSeq2SeqLM.from_pretrained(TRANSLATION_MODEL_NAME)
+    options = {}
+    if TRANSLATION_MODEL_NAME == "Helsinki-NLP/opus-mt-ru-en":
+        options["revision"] = TRANSLATOR_REVISION
+    tokenizer = AutoTokenizer.from_pretrained(TRANSLATION_MODEL_NAME, **options)
+    model = AutoModelForSeq2SeqLM.from_pretrained(
+        TRANSLATION_MODEL_NAME, use_safetensors=True, **options
+    )
 
     model.to(torch.device("cpu"))
     model.eval()

@@ -41,6 +41,13 @@ jobs:
               python -m pytest -q tests
             '
 
+      - name: Check real RU to EN translation with an empty model cache
+        timeout-minutes: 10
+        run: |
+          docker run --rm -v "$PWD/backend/tests:/app/tests:ro" \
+            -e HF_HOME=/tmp/translation-smoke -e HF_HUB_DISABLE_PROGRESS_BARS=1 \
+            "sentiment-classification-backend:$GITHUB_SHA" python -m tests.smoke_translation
+
       - name: Export tested image for deployment
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
         run: docker save "sentiment-classification-backend:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/backend.tar.gz"
