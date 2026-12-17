@@ -49,12 +49,12 @@ jobs:
             "sentiment-classification-backend:$GITHUB_SHA" python -m tests.smoke_translation
 
       - name: Export tested image for deployment
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.NLP_SA_DEPLOY_ENABLED == 'true'
         run: docker save "sentiment-classification-backend:$GITHUB_SHA" | gzip -1 > "$RUNNER_TEMP/backend.tar.gz"
         shell: bash
 
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.NLP_SA_DEPLOY_ENABLED == 'true'
         with:
           name: backend-${{ github.sha }}
           path: ${{ runner.temp }}/backend.tar.gz
@@ -64,7 +64,7 @@ jobs:
 
   deploy:
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.NLP_SA_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -82,10 +82,10 @@ jobs:
         working-directory: app
         shell: bash
         env:
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          NLP_SA_DEPLOY_HOST: ${{ vars.NLP_SA_DEPLOY_HOST }}
+          NLP_SA_DEPLOY_PORT: ${{ vars.NLP_SA_DEPLOY_PORT || '22' }}
+          NLP_SA_DEPLOY_USER: ${{ vars.NLP_SA_DEPLOY_USER }}
+          NLP_SA_DEPLOY_PATH: ${{ vars.NLP_SA_DEPLOY_PATH }}
+          NLP_SA_DEPLOY_SSH_KEY: ${{ secrets.NLP_SA_DEPLOY_SSH_KEY }}
+          NLP_SA_DEPLOY_KNOWN_HOSTS: ${{ secrets.NLP_SA_DEPLOY_KNOWN_HOSTS }}
         run: bash deploy.sh
