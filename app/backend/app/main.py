@@ -51,11 +51,11 @@ async def lifespan(application: FastAPI):
                 polling_task = asyncio.create_task(handler.run_polling())
             elif TELEGRAM_MODE == "webhook":
                 if not TELEGRAM_WEBHOOK_URL:
-                    raise RuntimeError("Для webhook задайте TELEGRAM_WEBHOOK_URL")
+                    raise RuntimeError("Для webhook задайте NLP_SA_TELEGRAM_WEBHOOK_URL")
                 webhook_url = f"{TELEGRAM_WEBHOOK_URL}/api/telegram/webhook"
                 await bot.set_webhook(webhook_url, TELEGRAM_WEBHOOK_SECRET)
             else:
-                raise RuntimeError("TELEGRAM_MODE должен быть polling или webhook")
+                raise RuntimeError("NLP_SA_TELEGRAM_MODE должен быть polling или webhook")
             log.event("SUCCESS", f"Telegram подключён · {TELEGRAM_MODE}")
         else:
             log.event("WARNING", "Telegram отключён · токен не задан")

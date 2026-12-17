@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import sys
 from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
@@ -17,12 +16,12 @@ from app.core import config
 
 
 def flag(name, default=True):
-    return os.getenv(name, str(default)).lower() in {"true", "1", "yes", "on"}
+    return config.setting(name, str(default)).lower() in {"true", "1", "yes", "on"}
 
 
-TASK_INTERVAL = max(0, int(os.getenv("LOG_TASK_HEARTBEAT_SECONDS", "5")))
-SERVICE_INTERVAL = max(0, int(os.getenv("LOG_SERVICE_HEARTBEAT_SECONDS", "60")))
-SLOW_AFTER = max(0, int(os.getenv("LOG_SLOW_TASK_SECONDS", "30")))
+TASK_INTERVAL = max(0, int(config.setting("LOG_TASK_HEARTBEAT_SECONDS", "5")))
+SERVICE_INTERVAL = max(0, int(config.setting("LOG_SERVICE_HEARTBEAT_SECONDS", "60")))
+SLOW_AFTER = max(0, int(config.setting("LOG_SLOW_TASK_SECONDS", "30")))
 USER_INFO = flag("LOG_USER_INFO")
 MESSAGE_TEXT = flag("LOG_MESSAGE_TEXT", False)
 TRANSCRIPT = flag("LOG_TRANSCRIPT", False)
@@ -46,10 +45,10 @@ def configure():
     logger.configure(extra={"task_id": "SYSTEM"})
     logger.level("WORKING", no=21, color="<magenta>")
     logger.level("HEALTH", no=22, color="<cyan>")
-    structured = os.getenv("LOG_FORMAT", "pretty").lower() == "json"
+    structured = config.setting("LOG_FORMAT", "pretty").lower() == "json"
     logger.add(
         sys.stdout,
-        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        level=config.setting("LOG_LEVEL", "INFO").upper(),
         colorize=flag("LOG_COLORS") and not structured,
         serialize=structured,
         diagnose=False,

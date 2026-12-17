@@ -1,9 +1,9 @@
 services:
   backend:
-    image: sentiment-classification-backend:${RELEASE_SHA:-latest}
+    image: sentiment-classification-backend:${NLP_SA_RELEASE_SHA:-latest}
     volumes:
       - type: bind
-        source: ${DEPLOY_PATH:-.}/model_artifacts
+        source: ${NLP_SA_DEPLOY_PATH:-.}/model_artifacts
         target: /app/model_artifacts
         read_only: true
         bind:

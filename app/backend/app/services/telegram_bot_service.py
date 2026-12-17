@@ -19,7 +19,7 @@ class TelegramAPIError(RuntimeError):
 class TelegramBotService:
     def __init__(self, token: str):
         if not token:
-            raise ValueError("TELEGRAM_BOT_TOKEN не задан")
+            raise ValueError("NLP_SA_TELEGRAM_BOT_TOKEN не задан")
         self.token = token
         self.api_url = f"{TELEGRAM_API_BASE_URL}/bot{token}"
         self.file_url = f"{TELEGRAM_API_BASE_URL}/file/bot{token}"

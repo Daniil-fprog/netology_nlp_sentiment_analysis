@@ -39,7 +39,7 @@ curl -fsS http://localhost:8000/api/analyze -F 'file=@sentiment_classification/d
 Затем из папки `app`:
 
 ```bash
-export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
+export NLP_SA_TELEGRAM_BOT_TOKEN="токен_от_BotFather"
 docker compose up --build
 ```
 
@@ -55,7 +55,7 @@ curl -X POST http://localhost:8000/api/analyze \
 
 Ответ содержит расшифровку, определённый язык, текст для анализа, класс
 тональности, positive score и уверенность модели. Максимальный размер файла
-задаётся через `ANALYSIS_MAX_AUDIO_SIZE_MB` (20 МБ по умолчанию, не более 100 МБ).
+задаётся через `NLP_SA_ANALYSIS_MAX_AUDIO_SIZE_MB` (20 МБ по умолчанию, не более 100 МБ).
 
 По умолчанию бот работает через long polling, поэтому публичный домен не нужен. При старте backend загружает sentiment-модель, Whisper `small` и переводчик `Helsinki-NLP/opus-mt-ru-en`; приложение начинает принимать запросы только после их полной загрузки. Загруженные экземпляры переиспользуются до остановки процесса, а скачанные файлы моделей кэшируются в Docker volume.
 
@@ -87,8 +87,8 @@ cp .env.example .env
 ```
 
 ```dotenv
-TELEGRAM_BOT_TOKEN=токен_от_BotFather
-TELEGRAM_MODE=polling
+NLP_SA_TELEGRAM_BOT_TOKEN=токен_от_BotFather
+NLP_SA_TELEGRAM_MODE=polling
 ```
 
 Backend автоматически читает этот файл. Переменные, явно заданные в shell,
@@ -100,10 +100,10 @@ Backend автоматически читает этот файл. Переме�
 Webhook и long polling взаимоисключающие. Для webhook сервер должен иметь публичный HTTPS-адрес:
 
 ```bash
-export TELEGRAM_BOT_TOKEN="токен_от_BotFather"
-export TELEGRAM_MODE=webhook
-export TELEGRAM_WEBHOOK_URL="https://example.org"
-export TELEGRAM_WEBHOOK_SECRET="случайная_строка_A-Za-z0-9_-"
+export NLP_SA_TELEGRAM_BOT_TOKEN="токен_от_BotFather"
+export NLP_SA_TELEGRAM_MODE=webhook
+export NLP_SA_TELEGRAM_WEBHOOK_URL="https://example.org"
+export NLP_SA_TELEGRAM_WEBHOOK_SECRET="случайная_строка_A-Za-z0-9_-"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -111,17 +111,19 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ## Переменные окружения
 
-- `WHISPER_MODEL_SIZE=small`;
-- `WHISPER_LANGUAGE` — код языка или пустая строка для автоопределения;
-- `WHISPER_DEVICE=cpu`;
-- `WHISPER_COMPUTE_TYPE=int8`;
-- `SENTIMENT_ARTIFACT_DIR` — каталог с `manifest.json` и моделями первого ноутбука;
-- `ANALYSIS_MAX_AUDIO_SIZE_MB` — лимит прямой загрузки аудио, по умолчанию 20 МБ;
-- `TELEGRAM_BOT_TOKEN` — токен от BotFather;
-- `TELEGRAM_MODE` — `polling` (по умолчанию) или `webhook`;
-- `TELEGRAM_WEBHOOK_URL` — публичный HTTPS origin без пути;
-- `TELEGRAM_WEBHOOK_SECRET` — секрет проверки webhook;
-- `TELEGRAM_MAX_AUDIO_SIZE_MB` — максимум 20 МБ из-за ограничения Bot API `getFile`.
+Префикс `NLP_SA_` означает NLP Sentiment Analysis. Для настроек приложения сначала проверяется имя с префиксом, затем прежнее имя без него. При одинаковом имени настройка оболочки имеет приоритет над `.env`. Для отключения бота можно явно задать пустой `NLP_SA_TELEGRAM_BOT_TOKEN`.
+
+- `NLP_SA_WHISPER_MODEL_SIZE=small`;
+- `NLP_SA_WHISPER_LANGUAGE` — код языка или пустая строка для автоопределения;
+- `NLP_SA_WHISPER_DEVICE=cpu`;
+- `NLP_SA_WHISPER_COMPUTE_TYPE=int8`;
+- `NLP_SA_SENTIMENT_ARTIFACT_DIR` — каталог с `manifest.json` и моделями первого ноутбука;
+- `NLP_SA_ANALYSIS_MAX_AUDIO_SIZE_MB` — лимит прямой загрузки аудио, по умолчанию 20 МБ;
+- `NLP_SA_TELEGRAM_BOT_TOKEN` — токен от BotFather;
+- `NLP_SA_TELEGRAM_MODE` — `polling` (по умолчанию) или `webhook`;
+- `NLP_SA_TELEGRAM_WEBHOOK_URL` — публичный HTTPS origin без пути;
+- `NLP_SA_TELEGRAM_WEBHOOK_SECRET` — секрет проверки webhook;
+- `NLP_SA_TELEGRAM_MAX_AUDIO_SIZE_MB` — максимум 20 МБ из-за ограничения Bot API `getFile`.
 
 ## Тесты
 
@@ -137,33 +139,35 @@ PYTHONPATH=. pytest -q
 [Workflow CI / CD](../.github/workflows/ci-cd.yml) запускается при создании и обновлении pull request, при push в `main` и вручную через **Actions → CI / CD → Run workflow**.
 
 1. `check` проверяет синтаксис скрипта деплоя и конфигурацию Compose, собирает Linux-образ для amd64, проверяет зависимости, компилирует Python-код и запускает pytest в контейнере. После модульных тестов отдельный контейнер с пустым кэшем загружает настоящий переводчик и переводит фразу «Сегодня прекрасный день!». Если загрузка или проверка перевода не прошла, CD не запускается. Нужен доступ к Hugging Face. Токен Telegram и обученные веса классификатора для CI не нужны.
-2. `deploy` зависит от успеха `check`. Он доступен только для `main` при push или ручном запуске и только при `DEPLOY_ENABLED=true`. Если переменная отсутствует, выполняется только CI. Проверенный образ передаётся между заданиями в виде артефакта на один день.
+2. `deploy` зависит от успеха `check`. Он доступен только для `main` при push или ручном запуске и только при `NLP_SA_DEPLOY_ENABLED=true`. Если переменная отсутствует, выполняется только CI. Проверенный образ передаётся между заданиями в виде артефакта на один день.
 3. [Скрипт деплоя](deploy.sh) загружает образ по SSH, проверяет загрузку классификатора и запускает Compose с [настройками сервера](compose.deploy.yml). Контейнер должен вернуть `ok` на `/api/health` в течение 10 минут. Если запуск не удался, скрипт пытается вернуть предыдущий успешный релиз и помечает задание как неуспешное. Первый деплой ещё не имеет версии для отката.
 
 ### Настройки репозитория
+
+Для деплоя используются только переменные и секреты с префиксом `NLP_SA_`. Если настройки уже созданы под старыми именами, перенесите их перед включением CD.
 
 В GitHub откройте **Settings → Secrets and variables → Actions**. Во вкладке **Variables** создайте переменные.
 
 | Имя | Значение |
 |---|---|
-| `DEPLOY_HOST` | DNS-имя или IPv4 сервера без протокола |
-| `DEPLOY_PORT` | SSH-порт, по умолчанию `22` |
-| `DEPLOY_USER` | SSH-пользователь с доступом к Docker |
-| `DEPLOY_PATH` | Абсолютный каталог на сервере без пробелов, например `/opt/sentiment` |
-| `DEPLOY_ENABLED` | Установите `true` последним, когда сервер готов |
+| `NLP_SA_DEPLOY_HOST` | DNS-имя или IPv4 сервера без протокола |
+| `NLP_SA_DEPLOY_PORT` | SSH-порт, по умолчанию `22` |
+| `NLP_SA_DEPLOY_USER` | SSH-пользователь с доступом к Docker |
+| `NLP_SA_DEPLOY_PATH` | Абсолютный каталог на сервере без пробелов, например `/opt/sentiment` |
+| `NLP_SA_DEPLOY_ENABLED` | Установите `true` последним, когда сервер готов |
 
 Во вкладке **Secrets** добавьте два секрета.
 
 | Имя | Значение |
 |---|---|
-| `DEPLOY_SSH_KEY` | Приватный ключ для автоматического входа по SSH, включая строки BEGIN и END. Соответствующий публичный ключ должен быть в `authorized_keys` пользователя деплоя |
-| `DEPLOY_KNOWN_HOSTS` | Проверенная запись сервера в формате OpenSSH known_hosts. Для нестандартного порта имя указывается в виде `[host]:port`. Сверьте отпечаток ключа с данными консоли сервера |
+| `NLP_SA_DEPLOY_SSH_KEY` | Приватный ключ для автоматического входа по SSH, включая строки BEGIN и END. Соответствующий публичный ключ должен быть в `authorized_keys` пользователя деплоя |
+| `NLP_SA_DEPLOY_KNOWN_HOSTS` | Проверенная запись сервера в формате OpenSSH known_hosts. Для нестандартного порта имя указывается в виде `[host]:port`. Сверьте отпечаток ключа с данными консоли сервера |
 
 ### Подготовка сервера
 
-Нужны Linux x86-64, Bash, tar, Docker Engine и Docker Compose v2 с поддержкой `up --wait`. Сервер должен быть доступен по SSH с GitHub Actions. Для первой загрузки Whisper и переводчика нужен доступ к Hugging Face. Пользователь деплоя должен иметь право записи в `DEPLOY_PATH` и запускать Docker без интерактивного sudo.
+Нужны Linux x86-64, Bash, tar, Docker Engine и Docker Compose v2 с поддержкой `up --wait`. Сервер должен быть доступен по SSH с GitHub Actions. Для первой загрузки Whisper и переводчика нужен доступ к Hugging Face. Пользователь деплоя должен иметь право записи в `NLP_SA_DEPLOY_PATH` и запускать Docker без интерактивного sudo.
 
-До первого деплоя разместите на сервере следующие файлы. Пример для DistilBERT при `DEPLOY_PATH=/opt/sentiment`:
+До первого деплоя разместите на сервере следующие файлы. Пример для DistilBERT при `NLP_SA_DEPLOY_PATH=/opt/sentiment`:
 
 ```text
 /opt/sentiment/
@@ -176,7 +180,7 @@ PYTHONPATH=. pytest -q
         └── ... остальные файлы модели и токенизатора
 ```
 
-Скопируйте манифест и весь каталог победителя из `app/backend/model_artifacts/`. В серверном `.env` задайте `TELEGRAM_BOT_TOKEN` и `TELEGRAM_MODE=polling` либо параметры webhook. Ограничьте доступ к файлу владельцем. Токен и приватный ключ не должны попадать в Git или Variables. При использовании polling остановите другие экземпляры бота с тем же токеном перед запуском.
+Скопируйте манифест и весь каталог победителя из `app/backend/model_artifacts/`. В серверном `.env` задайте `NLP_SA_TELEGRAM_BOT_TOKEN` и `NLP_SA_TELEGRAM_MODE=polling` либо параметры webhook. Ограничьте доступ к файлу владельцем. Токен и приватный ключ не должны попадать в Git или Variables. При использовании polling остановите другие экземпляры бота с тем же токеном перед запуском.
 
 После включения CD запустите workflow вручную для ветки `main`. Проверьте ответ бота на голосовое сообщение. Деплой не меняет серверные веса и `.env`. Откат восстанавливает только образ и конфигурацию Compose. Сохраняйте образы текущей и предыдущей успешных версий при очистке диска сервера.
 
@@ -185,7 +189,7 @@ PYTHONPATH=. pytest -q
 Запускайте команды из каталога `app`. Первая команда пересобирает и запускает локальный сервис. Не запускайте второй polling-процесс с токеном уже работающего бота.
 
 ```bash
-LOG_FORMAT=pretty docker compose up -d --build backend
+NLP_SA_LOG_FORMAT=pretty docker compose up -d --build backend
 docker compose logs -f --tail=100 --no-log-prefix backend
 ```
 
@@ -209,14 +213,14 @@ docker logs --tail 1000 -f sentiment-classification-backend 2>&1 | grep --line-b
 
 | Параметр | По умолчанию | Назначение |
 |---|---|---|
-| `LOG_FORMAT` | `pretty` | Терминальный формат или `json` для сбора логов |
-| `LOG_LEVEL` | `INFO` | Минимальный уровень. При `WARNING` обычные этапы, итоги и периодический статус скрыты |
-| `LOG_COLORS`, `LOG_EMOJI` | `true` | Цвета терминала и значки |
-| `LOG_TASK_HEARTBEAT_SECONDS` | `5` | Интервал сообщений о запросе и загрузке моделей |
-| `LOG_SLOW_TASK_SECONDS` | `30` | Порог предупреждения в секундах с начала задачи |
-| `LOG_SERVICE_HEARTBEAT_SECONDS` | `60` | Интервал общей статистики |
-| `LOG_RESOURCE_USAGE` | `true` | CPU и память |
-| `LOG_USER_INFO` | `true` | Имя, username и ID отправителя. Отключите для обезличивания журнала задач |
-| `LOG_MESSAGE_TEXT`, `LOG_TRANSCRIPT` | `false` | Независимо включают фрагменты текста и расшифровки до 200 символов. Используйте только для отладки с согласия отправителей |
+| `NLP_SA_LOG_FORMAT` | `pretty` | Терминальный формат или `json` для сбора логов |
+| `NLP_SA_LOG_LEVEL` | `INFO` | Минимальный уровень. При `WARNING` обычные этапы, итоги и периодический статус скрыты |
+| `NLP_SA_LOG_COLORS`, `NLP_SA_LOG_EMOJI` | `true` | Цвета терминала и значки |
+| `NLP_SA_LOG_TASK_HEARTBEAT_SECONDS` | `5` | Интервал сообщений о запросе и загрузке моделей |
+| `NLP_SA_LOG_SLOW_TASK_SECONDS` | `30` | Порог предупреждения в секундах с начала задачи |
+| `NLP_SA_LOG_SERVICE_HEARTBEAT_SECONDS` | `60` | Интервал общей статистики |
+| `NLP_SA_LOG_RESOURCE_USAGE` | `true` | CPU и память |
+| `NLP_SA_LOG_USER_INFO` | `true` | Имя, username и ID отправителя. Отключите для обезличивания журнала задач |
+| `NLP_SA_LOG_MESSAGE_TEXT`, `NLP_SA_LOG_TRANSCRIPT` | `false` | Независимо включают фрагменты текста и расшифровки до 200 символов. Используйте только для отладки с согласия отправителей |
 
 Для интервалов и порога задавайте целые секунды. Ноль отключает соответствующую функцию. Доступ к логам следует ограничить, поскольку они могут содержать персональные данные. Docker хранит до трёх файлов журнала по 10 МБ на контейнер.

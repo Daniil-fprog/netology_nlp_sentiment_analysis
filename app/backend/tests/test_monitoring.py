@@ -123,7 +123,7 @@ def test_opt_in_text_is_single_line_and_redacted(events, monkeypatch):
 def test_status_and_slow_task_notifications(events, monkeypatch):
     monkeypatch.setattr(log, "TASK_INTERVAL", 0.01)
     monkeypatch.setattr(log, "SERVICE_INTERVAL", 0.01)
-    monkeypatch.setenv("LOG_RESOURCE_USAGE", "false")
+    monkeypatch.setenv("NLP_SA_LOG_RESOURCE_USAGE", "false")
 
     async def run():
         timer = asyncio.create_task(log.service_status())
