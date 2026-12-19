@@ -29,7 +29,7 @@ curl -fsS http://localhost:8000/api/analyze -F 'file=@sentiment_classification/d
 3. Для аудио сервер вызывает Telegram `getFile` и скачивает файл во временный каталог.
 4. `faster-whisper` преобразует речь в текст; временный файл удаляется в `finally`.
 5. Русский текст переводится в английский, поскольку Sentiment140 — англоязычный корпус.
-6. Классификатор загружает победителя первого ноутбука из `backend/model_artifacts/manifest.json`. Поддерживаются classic, BiLSTM и transformer. Legacy fallback отсутствует.
+6. Классификатор загружает победителя первого ноутбука из `backend/model_artifacts/manifest.json`. Поддерживаются classic, BiLSTM и transformer.
 7. Пользователь получает пояснение класса и уверенность, а для аудио ещё и расшифровку.
 
 ## Запуск в Docker
